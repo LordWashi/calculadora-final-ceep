@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calculadora da Prova Final – CEEP</title>
+<meta name="description" content="Descubra quanto você precisa tirar na prova final do CEEP.">
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --text: #1d2433;
+    --muted: #5b6478;
+    --line: #dde2ec;
+    --primary: #1f4fd6;
+    --primary-dark: #173ca6;
+    --ok: #127a3f;
+    --ok-bg: #e5f6ec;
+    --warn: #9a5b00;
+    --warn-bg: #fff3dc;
+    --bad: #b3261e;
+    --bad-bg: #fde8e7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11151d;
+      --card: #1a2030;
+      --text: #e9edf5;
+      --muted: #a3acbf;
+      --line: #2c3447;
+      --primary: #5b8cff;
+      --primary-dark: #4677f0;
+      --ok: #6fdc9c;
+      --ok-bg: #16301f;
+      --warn: #ffc266;
+      --warn-bg: #33270f;
+      --bad: #ff8a80;
+      --bad-bg: #3a1815;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px;
+  }
+  main {
+    width: 100%;
+    max-width: 440px;
+  }
+  header { text-align: center; margin-bottom: 20px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  header p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 20px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  label {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  input {
+    width: 100%;
+    font-size: 1.25rem;
+    padding: 12px;
+    border: 1.5px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg);
+    color: var(--text);
+    text-align: center;
+  }
+  input:focus {
+    outline: none;
+    border-color: var(--primary);
+  }
+  input.invalido { border-color: var(--bad); }
+  .botoes { display: flex; gap: 10px; margin-top: 18px; }
+  button {
+    flex: 1;
+    font-size: 1rem;
+    font-weight: 600;
+    padding: 14px;
+    border-radius: 10px;
+    border: none;
+    cursor: pointer;
+  }
+  #calcular { background: var(--primary); color: #fff; }
+  #calcular:hover { background: var(--primary-dark); }
+  #limpar {
+    flex: 0 0 auto;
+    background: transparent;
+    color: var(--muted);
+    border: 1.5px solid var(--line);
+    padding: 14px 18px;
+  }
+  .erro { color: var(--bad); font-size: 0.9rem; margin: 12px 0 0; min-height: 1.2em; }
+  #resultado {
+    margin-top: 16px;
+    border-radius: 16px;
+    padding: 20px;
+    display: none;
+  }
+  #resultado.ok { display: block; background: var(--ok-bg); color: var(--ok); }
+  #resultado.final { display: block; background: var(--warn-bg); color: var(--warn); }
+  #resultado.reprovado { display: block; background: var(--bad-bg); color: var(--bad); }
+  .titulo-res { font-size: 1.1rem; font-weight: 700; margin: 0 0 6px; }
+  .valor { font-size: 2.6rem; font-weight: 800; margin: 4px 0; line-height: 1.1; }
+  .detalhe { color: var(--text); font-size: 0.92rem; margin: 10px 0 0; opacity: 0.85; }
+  .regra {
+    margin-top: 20px;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .regra h2 { font-size: 0.95rem; color: var(--text); margin: 0 0 6px; }
+  .regra ol { margin: 0; padding-left: 20px; }
+  footer { margin-top: 20px; font-size: 0.8rem; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Calculadora da Prova Final</h1>
+    <p>CEEP · Descubra quanto você precisa tirar</p>
+  </header>
+
+  <form class="card" id="form" novalidate>
+    <div class="grid">
+      <div><label for="b1">1º bimestre</label><input id="b1" inputmode="decimal" placeholder="0 a 10" autocomplete="off"></div>
+      <div><label for="b2">2º bimestre</label><input id="b2" inputmode="decimal" placeholder="0 a 10" autocomplete="off"></div>
+      <div><label for="b3">3º bimestre</label><input id="b3" inputmode="decimal" placeholder="0 a 10" autocomplete="off"></div>
+      <div><label for="b4">4º bimestre</label><input id="b4" inputmode="decimal" placeholder="0 a 10" autocomplete="off"></div>
+    </div>
+    <p class="erro" id="erro" role="alert"></p>
+    <div class="botoes">
+      <button type="submit" id="calcular">Calcular</button>
+      <button type="button" id="limpar">Limpar</button>
+    </div>
+  </form>
+
+  <section id="resultado" aria-live="polite"></section>
+
+  <section class="regra card">
+    <h2>Como é calculado</h2>
+    <ol>
+      <li>Soma as notas dos 4 bimestres e divide por 4 (média anual).</li>
+      <li>Média 6 ou mais: aprovado, sem prova final.</li>
+      <li>Média abaixo de 6: nota da final = 15 − (média × 2).</li>
+    </ol>
+  </section>
+
+  <footer>Feito por LordWashi</footer>
+</main>
+
+<script>
+  const ids = ["b1", "b2", "b3", "b4"];
+  const campos = ids.map(id => document.getElementById(id));
+  const erro = document.getElementById("erro");
+  const resultado = document.getElementById("resultado");
+
+  const fmt = n => n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function lerNota(campo) {
+    const texto = campo.value.trim().replace(",", ".");
+    if (texto === "") return null;
+    const n = Number(texto);
+    if (!Number.isFinite(n) || n < 0 || n > 10) return null;
+    return n;
+  }
+
+  document.getElementById("form").addEventListener("submit", e => {
+    e.preventDefault();
+    erro.textContent = "";
+    resultado.className = "";
+    resultado.innerHTML = "";
+
+    const notas = [];
+    let valido = true;
+    campos.forEach(c => {
+      const n = lerNota(c);
+      c.classList.toggle("invalido", n === null);
+      if (n === null) valido = false; else notas.push(n);
+    });
+    if (!valido) {
+      erro.textContent = "Preencha as 4 notas com valores de 0 a 10.";
+      return;
+    }
+
+    const soma = notas.reduce((a, b) => a + b, 0);
+    const media = soma / 4;
+    const base = `<p class="detalhe">Soma: ${fmt(soma)} · Média anual: <strong>${fmt(media)}</strong></p>`;
+
+    if (media >= 6) {
+      resultado.className = "ok";
+      resultado.innerHTML = `<p class="titulo-res">Aprovado!</p>
+        <p>Não precisa fazer a prova final.</p>${base}`;
+      return;
+    }
+
+    const precisa = 15 - media * 2;
+    if (precisa > 10) {
+      resultado.className = "reprovado";
+      resultado.innerHTML = `<p class="titulo-res">Não dá para passar na final</p>
+        <p>Seria preciso tirar <strong>${fmt(precisa)}</strong>, mais que 10.</p>${base}
+        <p class="detalhe">Cálculo: 15 − (${fmt(media)} × 2) = ${fmt(precisa)}</p>`;
+      return;
+    }
+
+    resultado.className = "final";
+    resultado.innerHTML = `<p class="titulo-res">Precisa fazer a prova final</p>
+      <p>Nota necessária:</p>
+      <p class="valor">${fmt(precisa)}</p>${base}
+      <p class="detalhe">Cálculo: 15 − (${fmt(media)} × 2) = ${fmt(precisa)}</p>`;
+    resultado.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+
+  document.getElementById("limpar").addEventListener("click", () => {
+    campos.forEach(c => { c.value = ""; c.classList.remove("invalido"); });
+    erro.textContent = "";
+    resultado.className = "";
+    resultado.innerHTML = "";
+    campos[0].focus();
+  });
+</script>
+</body>
+</html>
