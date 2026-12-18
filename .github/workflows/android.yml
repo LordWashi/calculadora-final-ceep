@@ -27,6 +27,7 @@ jobs:
         env:
           VERSION_CODE: ${{ github.run_number }}
         run: |
+          # IDs do AdMob: se as variáveis do repositório não existirem, usa os IDs de teste do Google
           mkdir -p android/app/src/main/java/br/lordwashi/calculadorafinal
           mkdir -p android/app/src/main/assets
           mkdir -p android/app/src/main/res/drawable
@@ -65,10 +66,14 @@ jobs:
               compileSdk 36
               defaultConfig {
                   applicationId 'br.lordwashi.calculadorafinal'
-                  minSdk 21
+                  minSdk 24
                   targetSdk 36
                   versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
-                  versionName "1.0.${System.getenv('VERSION_CODE') ?: '1'}"
+                  versionName "1.1.${System.getenv('VERSION_CODE') ?: '1'}"
+                  def appId = System.getenv('ADMOB_APP_ID') ?: ''
+                  def bannerId = System.getenv('ADMOB_BANNER_ID') ?: ''
+                  manifestPlaceholders = [admobAppId: appId ?: 'ca-app-pub-3940256099942544~3347511713']
+                  resValue 'string', 'banner_id', (bannerId ?: 'ca-app-pub-3940256099942544/9214589741')
               }
               buildTypes {
                   release {
@@ -80,19 +85,30 @@ jobs:
                   targetCompatibility JavaVersion.VERSION_17
               }
           }
+          dependencies {
+              implementation 'com.google.android.gms:play-services-ads:25.6.0'
+          }
           EOF
 
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:tools="http://schemas.android.com/tools">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
               <application
                   android:label="Prova Final CEEP"
                   android:icon="@drawable/ic_launcher"
                   android:allowBackup="true"
+                  android:hardwareAccelerated="true"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar">
+                  <meta-data
+                      android:name="com.google.android.gms.ads.APPLICATION_ID"
+                      android:value="${admobAppId}" />
                   <activity
                       android:name=".MainActivity"
                       android:exported="true"
+                      android:hardwareAccelerated="true"
                       android:windowSoftInputMode="adjustResize"
                       android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
                       <intent-filter>
@@ -115,11 +131,22 @@ jobs:
           import android.os.Bundle;
           import android.view.WindowInsets;
           import android.view.WindowInsetsController;
+          import android.view.View;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.widget.FrameLayout;
+          import android.widget.LinearLayout;
+
+          import com.google.ads.mediation.admob.AdMobAdapter;
+          import com.google.android.gms.ads.AdListener;
+          import com.google.android.gms.ads.AdRequest;
+          import com.google.android.gms.ads.AdSize;
+          import com.google.android.gms.ads.AdView;
+          import com.google.android.gms.ads.MobileAds;
+          import com.google.android.gms.ads.RequestConfiguration;
 
           public class MainActivity extends Activity {
+              private AdView anuncio;
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
@@ -129,7 +156,8 @@ jobs:
                           & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
                   int fundo = Color.parseColor(escuro ? "#11151D" : "#F4F6FB");
 
-                  FrameLayout raiz = new FrameLayout(this);
+                  LinearLayout raiz = new LinearLayout(this);
+                  raiz.setOrientation(LinearLayout.VERTICAL);
                   raiz.setBackgroundColor(fundo);
 
                   WebView web = new WebView(this);
@@ -139,7 +167,43 @@ jobs:
                   s.setDomStorageEnabled(true);
                   s.setAllowFileAccess(true);
                   web.loadUrl("file:///android_asset/index.html");
-                  raiz.addView(web);
+                  raiz.addView(web, new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+                  // Faixa de anúncio fixa na parte de baixo da tela
+                  FrameLayout faixa = new FrameLayout(this);
+                  faixa.setVisibility(View.GONE);
+                  raiz.addView(faixa, new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT));
+
+                  // Público com menores de idade (ECA Digital): só anúncios não personalizados
+                  RequestConfiguration config = MobileAds.getRequestConfiguration().toBuilder()
+                          .setTagForUnderAgeOfConsent(RequestConfiguration.TAG_FOR_UNDER_AGE_OF_CONSENT_TRUE)
+                          .setMaxAdContentRating(RequestConfiguration.MAX_AD_CONTENT_RATING_T)
+                          .build();
+                  MobileAds.setRequestConfiguration(config);
+                  MobileAds.initialize(this, status -> {});
+
+                  float densidade = getResources().getDisplayMetrics().density;
+                  int larguraDp = (int) (getResources().getDisplayMetrics().widthPixels / densidade);
+                  anuncio = new AdView(this);
+                  anuncio.setAdUnitId(getString(R.string.banner_id));
+                  anuncio.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this, larguraDp));
+                  anuncio.setAdListener(new AdListener() {
+                      @Override
+                      public void onAdLoaded() {
+                          faixa.setVisibility(View.VISIBLE);
+                      }
+                  });
+                  faixa.addView(anuncio);
+
+                  Bundle extras = new Bundle();
+                  extras.putString("npa", "1");
+                  AdRequest pedido = new AdRequest.Builder()
+                          .addNetworkExtrasBundle(AdMobAdapter.class, extras)
+                          .build();
+                  anuncio.loadAd(pedido);
 
                   if (Build.VERSION.SDK_INT >= 30) {
                       raiz.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -167,6 +231,24 @@ jobs:
                               Build.VERSION.SDK_INT >= 30 ? fundo : Color.BLACK);
                   }
               }
+
+              @Override
+              protected void onPause() {
+                  if (anuncio != null) anuncio.pause();
+                  super.onPause();
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  if (anuncio != null) anuncio.resume();
+              }
+
+              @Override
+              protected void onDestroy() {
+                  if (anuncio != null) anuncio.destroy();
+                  super.onDestroy();
+              }
           }
           EOF
 
@@ -189,6 +271,8 @@ jobs:
         working-directory: android
         env:
           VERSION_CODE: ${{ github.run_number }}
+          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
+          ADMOB_BANNER_ID: ${{ vars.ADMOB_BANNER_ID }}
         run: gradle assembleDebug bundleRelease --no-daemon
 
       - name: Separar arquivos
