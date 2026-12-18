@@ -21,9 +21,11 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.7"
+          gradle-version: "8.13"
 
       - name: Gerar projeto Android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
         run: |
           mkdir -p android/app/src/main/java/br/lordwashi/calculadorafinal
           mkdir -p android/app/src/main/assets
@@ -45,7 +47,7 @@ jobs:
 
           cat > build.gradle <<'EOF'
           plugins {
-              id 'com.android.application' version '8.5.2' apply false
+              id 'com.android.application' version '8.13.0' apply false
           }
           EOF
 
@@ -60,13 +62,18 @@ jobs:
           }
           android {
               namespace 'br.lordwashi.calculadorafinal'
-              compileSdk 34
+              compileSdk 36
               defaultConfig {
                   applicationId 'br.lordwashi.calculadorafinal'
                   minSdk 21
-                  targetSdk 34
-                  versionCode 1
-                  versionName '1.0'
+                  targetSdk 36
+                  versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
+                  versionName "1.0.${System.getenv('VERSION_CODE') ?: '1'}"
+              }
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
               }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -86,7 +93,8 @@ jobs:
                   <activity
                       android:name=".MainActivity"
                       android:exported="true"
-                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      android:windowSoftInputMode="adjustResize"
+                      android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
@@ -100,32 +108,63 @@ jobs:
           package br.lordwashi.calculadorafinal;
 
           import android.app.Activity;
+          import android.content.res.Configuration;
           import android.graphics.Color;
+          import android.graphics.Insets;
+          import android.os.Build;
           import android.os.Bundle;
+          import android.view.WindowInsets;
+          import android.view.WindowInsetsController;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
+          import android.widget.FrameLayout;
 
           public class MainActivity extends Activity {
-              private WebView web;
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
-                  getWindow().setStatusBarColor(Color.parseColor("#1F4FD6"));
-                  web = new WebView(this);
+
+                  boolean escuro = (getResources().getConfiguration().uiMode
+                          & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+                  int fundo = Color.parseColor(escuro ? "#11151D" : "#F4F6FB");
+
+                  FrameLayout raiz = new FrameLayout(this);
+                  raiz.setBackgroundColor(fundo);
+
+                  WebView web = new WebView(this);
+                  web.setBackgroundColor(fundo);
                   WebSettings s = web.getSettings();
                   s.setJavaScriptEnabled(true);
                   s.setDomStorageEnabled(true);
+                  s.setAllowFileAccess(true);
                   web.loadUrl("file:///android_asset/index.html");
-                  setContentView(web);
-              }
+                  raiz.addView(web);
 
-              @Override
-              public void onBackPressed() {
-                  if (web != null && web.canGoBack()) {
-                      web.goBack();
-                  } else {
-                      super.onBackPressed();
+                  if (Build.VERSION.SDK_INT >= 30) {
+                      raiz.setOnApplyWindowInsetsListener((v, insets) -> {
+                          Insets i = insets.getInsets(
+                                  WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
+                          v.setPadding(i.left, i.top, i.right, i.bottom);
+                          return insets;
+                      });
+                  }
+
+                  setContentView(raiz);
+
+                  if (Build.VERSION.SDK_INT >= 30) {
+                      WindowInsetsController c = getWindow().getInsetsController();
+                      if (c != null) {
+                          int claro = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                                  | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                          c.setSystemBarsAppearance(escuro ? 0 : claro, claro);
+                      }
+                  }
+                  if (Build.VERSION.SDK_INT < 35) {
+                      getWindow().setStatusBarColor(
+                              Build.VERSION.SDK_INT >= 30 ? fundo : Color.parseColor("#1F4FD6"));
+                      getWindow().setNavigationBarColor(
+                              Build.VERSION.SDK_INT >= 30 ? fundo : Color.BLACK);
                   }
               }
           }
@@ -146,18 +185,26 @@ jobs:
           </vector>
           EOF
 
-      - name: Compilar APK
+      - name: Compilar APK e AAB
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: gradle assembleDebug bundleRelease --no-daemon
 
-      - name: Renomear APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk CalculadoraFinalCEEP.apk
+      - name: Separar arquivos
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk CalculadoraFinalCEEP.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab CalculadoraFinalCEEP-nao-assinado.aab
 
-      - name: Publicar APK nos Releases
+      - name: Publicar nos Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.${{ github.run_number }}
           name: Calculadora Prova Final CEEP v1.${{ github.run_number }}
-          body: Baixe o arquivo CalculadoraFinalCEEP.apk e instale no Android.
+          body: |
+            CalculadoraFinalCEEP.apk: instale direto no Android.
+            CalculadoraFinalCEEP-nao-assinado.aab: pacote para a Play Store (precisa ser assinado antes do envio).
           make_latest: true
-          files: CalculadoraFinalCEEP.apk
+          files: |
+            CalculadoraFinalCEEP.apk
+            CalculadoraFinalCEEP-nao-assinado.aab
